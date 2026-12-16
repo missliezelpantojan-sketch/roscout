@@ -5,7 +5,7 @@ import { classifyGame } from "@/lib/exclusions";
 import { calculateScores, type MetricObservation } from "@/lib/scoring";
 import type { RobloxGame } from "@/lib/roblox-public";
 
-const SOURCE = "roblox-games-api";
+const SOURCE = "roblox-games-api-experimental";
 const SOURCE_URL = "https://games.roblox.com/v1/games";
 const POLICY_VERSION = "exclusions-v1";
 
@@ -84,9 +84,9 @@ export async function ingestRobloxGame(input: {
       value: new Prisma.Decimal(value),
       source: SOURCE,
       sourceUrl: SOURCE_URL,
-      sourceUpdatedAt: now,
+      sourceUpdatedAt: null,
       observedAt: now,
-      freshnessSeconds: 0,
+      freshnessSeconds: null,
       scanRunId: input.scanRunId
     }]);
     if (observationData.length) await tx.gameObservation.createMany({ data: observationData });

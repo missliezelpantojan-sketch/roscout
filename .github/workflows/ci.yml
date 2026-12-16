@@ -1,0 +1,62 @@
+name: RoScout CI
+
+on:
+  push:
+    branches: [main, codex/roscout-production]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: rosc
+          POSTGRES_USER: rosc
+          POSTGRES_PASSWORD: rosc-ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U rosc -d rosc"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 15
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 15
+    env:
+      DATABASE_URL: postgresql://rosc:rosc-ci-only@localhost:5432/rosc?schema=public
+      REDIS_URL: redis://localhost:6379
+      BETTER_AUTH_SECRET: ci-only-random-secret-do-not-use-in-production-123456
+      BETTER_AUTH_URL: http://localhost:3000
+      APP_URL: http://localhost:3000
+      OTP_PEPPER: ci-only-random-otp-pepper-do-not-use-in-production-123456
+      EMAIL_FROM: "RoScout <verify@example.com>"
+      ROBLOX_WEB_DISCOVERY_ENABLED: "false"
+      AI_PROVIDER: disabled
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.12.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec prisma migrate deploy
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm build

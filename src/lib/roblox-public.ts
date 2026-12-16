@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { getServerEnv } from "@/lib/env";
 import { getRedis } from "@/lib/redis";
+import { isDiscoveryPolicyApproved } from "@/lib/discovery-config";
 
 export class RobloxProviderError extends Error {
   constructor(message: string, readonly code: string, readonly retryAfterMs = 0, readonly status?: number) {
@@ -143,12 +144,8 @@ export async function fetchGameThumbnails(universeIds: number[]): Promise<Map<nu
 
 function assertExperimentalDiscoveryEnabled(): void {
   const env = getServerEnv();
-  if (env.ROBLOX_WEB_DISCOVERY_ENABLED !== "true" || !env.ROBLOX_DISCOVERY_REVIEWED_AT || !env.ROBLOX_DISCOVERY_POLICY_VERSION) {
+  if (!isDiscoveryPolicyApproved({ enabled: env.ROBLOX_WEB_DISCOVERY_ENABLED, reviewedAt: env.ROBLOX_DISCOVERY_REVIEWED_AT, policyVersion: env.ROBLOX_DISCOVERY_POLICY_VERSION })) {
     throw new RobloxProviderError("Roblox web discovery is disabled until an operator records a source-policy review.", "DISCOVERY_DISABLED");
-  }
-  const reviewedAt = new Date(env.ROBLOX_DISCOVERY_REVIEWED_AT);
-  if (Number.isNaN(reviewedAt.getTime()) || reviewedAt.getTime() > Date.now() || Date.now() - reviewedAt.getTime() > 180 * 24 * 60 * 60 * 1000) {
-    throw new RobloxProviderError("Roblox web-discovery review is missing, future-dated, or older than 180 days.", "DISCOVERY_REVIEW_EXPIRED");
   }
 }
 

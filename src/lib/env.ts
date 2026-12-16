@@ -9,6 +9,8 @@ const serverEnvSchema = z.object({
   OTP_PEPPER: z.string().min(32),
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().optional(),
+  EMAIL_MAX_PER_ADDRESS_PER_DAY: z.coerce.number().int().min(1).max(100).default(10),
+  EMAIL_GLOBAL_DAILY_LIMIT: z.coerce.number().int().min(1).max(100_000).default(5000),
   INTEGRATION_ENCRYPTION_KEY: z.string().optional(),
   ROBLOX_WEB_DISCOVERY_ENABLED: z.enum(["true", "false"]).default("false"),
   ROBLOX_DISCOVERY_REVIEWED_AT: z.string().optional(),

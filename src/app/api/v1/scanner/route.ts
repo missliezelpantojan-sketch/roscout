@@ -3,7 +3,7 @@ import { getPrisma } from "@/lib/prisma";
 import { getDiscoveryQueue, enqueueDiscoveryCycle } from "@/lib/discovery-queue";
 import { accessErrorResponse, requirePrivilegedIdentity } from "@/lib/request-auth";
 import { getServerEnv } from "@/lib/env";
-import { WEB_DISCOVERY_SOURCE } from "@/lib/discovery-config";
+import { isDiscoveryPolicyApproved, WEB_DISCOVERY_SOURCE } from "@/lib/discovery-config";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,9 +20,7 @@ export async function GET(request: Request) {
       getDiscoveryQueue().getJobCounts("waiting", "active", "delayed", "failed")
     ]);
     const env = getServerEnv();
-    const reviewedAt = env.ROBLOX_DISCOVERY_REVIEWED_AT ? new Date(env.ROBLOX_DISCOVERY_REVIEWED_AT) : null;
-    const reviewValid = reviewedAt && !Number.isNaN(reviewedAt.getTime()) && Date.now() - reviewedAt.getTime() <= 180 * 24 * 60 * 60 * 1000;
-    const discoveryEnabled = env.ROBLOX_WEB_DISCOVERY_ENABLED === "true" && Boolean(reviewValid) && Boolean(env.ROBLOX_DISCOVERY_POLICY_VERSION);
+    const discoveryEnabled = isDiscoveryPolicyApproved({ enabled: env.ROBLOX_WEB_DISCOVERY_ENABLED, reviewedAt: env.ROBLOX_DISCOVERY_REVIEWED_AT, policyVersion: env.ROBLOX_DISCOVERY_POLICY_VERSION });
     const heartbeatFresh = Boolean(heartbeat && Date.now() - heartbeat.lastSeenAt.getTime() < 30_000);
     return Response.json({
       control: control ?? { id: "global", state: "STOPPED", desiredState: "STOPPED" },

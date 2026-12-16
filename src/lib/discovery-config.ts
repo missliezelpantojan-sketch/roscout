@@ -1,4 +1,15 @@
 export const WEB_DISCOVERY_SOURCE = "roblox-web-search-experimental";
+export const DISCOVERY_POLICY_MAX_AGE_MS = 180 * 24 * 60 * 60 * 1000;
+
+export function isDiscoveryPolicyApproved(input: {
+  enabled: string;
+  reviewedAt?: string;
+  policyVersion?: string;
+}, now = Date.now()): boolean {
+  if (input.enabled !== "true" || !input.reviewedAt || !input.policyVersion?.trim()) return false;
+  const reviewedAt = Date.parse(input.reviewedAt);
+  return Number.isFinite(reviewedAt) && reviewedAt <= now && now - reviewedAt <= DISCOVERY_POLICY_MAX_AGE_MS;
+}
 
 export const DEFAULT_DISCOVERY_QUERIES = [
   ["popular action games", "Action"],

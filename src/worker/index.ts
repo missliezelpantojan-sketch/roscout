@@ -5,7 +5,7 @@ import { getRedis } from "@/lib/redis";
 import { DISCOVERY_QUEUE_NAME, getDiscoveryQueue } from "@/lib/discovery-queue";
 import { fetchGameDetails, fetchGameThumbnails, RobloxProviderError, searchGamesExperimental } from "@/lib/roblox-public";
 import { ingestRobloxGame } from "@/lib/game-ingest";
-import { DEFAULT_DISCOVERY_QUERIES, WEB_DISCOVERY_SOURCE } from "@/lib/discovery-config";
+import { DEFAULT_DISCOVERY_QUERIES, isDiscoveryPolicyApproved, WEB_DISCOVERY_SOURCE } from "@/lib/discovery-config";
 import { getServerEnv } from "@/lib/env";
 
 type DiscoveryQueryJob = { queryId: string; scanRunId: string; cycleId: string; rateRetry?: number };
@@ -57,9 +57,7 @@ async function queueCycle(job: Job): Promise<{ queued: number }> {
   const control = await db.scannerControl.findUnique({ where: { id: "global" } });
   if (control?.desiredState !== "RUNNING") return { queued: 0 };
   const env = getServerEnv();
-  const reviewedAt = env.ROBLOX_DISCOVERY_REVIEWED_AT ? new Date(env.ROBLOX_DISCOVERY_REVIEWED_AT) : null;
-  const reviewValid = reviewedAt && !Number.isNaN(reviewedAt.getTime()) && reviewedAt.getTime() <= Date.now() && Date.now() - reviewedAt.getTime() <= 180 * 24 * 60 * 60 * 1000;
-  if (env.ROBLOX_WEB_DISCOVERY_ENABLED !== "true" || !reviewValid || !env.ROBLOX_DISCOVERY_POLICY_VERSION) {
+  if (!isDiscoveryPolicyApproved({ enabled: env.ROBLOX_WEB_DISCOVERY_ENABLED, reviewedAt: env.ROBLOX_DISCOVERY_REVIEWED_AT, policyVersion: env.ROBLOX_DISCOVERY_POLICY_VERSION })) {
     await db.scannerControl.update({ where: { id: "global" }, data: { state: "DEGRADED", lastError: "DISCOVERY_DISABLED" } });
     return { queued: 0 };
   }

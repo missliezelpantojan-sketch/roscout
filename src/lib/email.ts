@@ -13,6 +13,38 @@ function destinationKey(email: string, purpose: VerificationPurpose): string {
   return `rosc:otp-cooldown:${purpose}:${digest}`;
 }
 
+async function reserveDelivery(email: string, purpose: VerificationPurpose): Promise<void> {
+  const env = getServerEnv();
+  const pepper = env.OTP_PEPPER;
+  const digest = createHmac("sha256", pepper).update(email.trim().toLowerCase()).digest("hex");
+  const day = new Date().toISOString().slice(0, 10);
+  const redis = getRedis();
+  const result = Number(await redis.eval(
+    `local cooldown = redis.call('EXISTS', KEYS[1]);
+     if cooldown == 1 then return -1 end;
+     local addressCount = tonumber(redis.call('GET', KEYS[2]) or '0');
+     local globalCount = tonumber(redis.call('GET', KEYS[3]) or '0');
+     if addressCount >= tonumber(ARGV[1]) then return -2 end;
+     if globalCount >= tonumber(ARGV[2]) then return -3 end;
+     addressCount = redis.call('INCR', KEYS[2]);
+     if addressCount == 1 then redis.call('EXPIRE', KEYS[2], 172800); end;
+     globalCount = redis.call('INCR', KEYS[3]);
+     if globalCount == 1 then redis.call('EXPIRE', KEYS[3], 172800); end;
+     redis.call('SET', KEYS[1], '1', 'EX', 60, 'NX');
+     return 1;`,
+    3,
+    destinationKey(email, purpose),
+    `rosc:email-otp:daily:${day}:address:${digest}`,
+    `rosc:email-otp:daily:${day}:global`,
+    env.EMAIL_MAX_PER_ADDRESS_PER_DAY,
+    env.EMAIL_GLOBAL_DAILY_LIMIT
+  ));
+  if (result === -1) throw new Error("A verification message was sent recently. Wait before requesting another code.");
+  if (result === -2) throw new Error("The daily email-code limit for this address has been reached.");
+  if (result === -3) throw new Error("RoScout email delivery is temporarily rate limited. Try again later.");
+  if (result !== 1) throw new Error("Could not reserve a verification message. Try again later.");
+}
+
 export async function sendVerificationCode(input: { email: string; code: string; purpose: VerificationPurpose }): Promise<void> {
   const env = getServerEnv();
   const [storedKey, storedConfig] = await Promise.all([
@@ -25,8 +57,7 @@ export async function sendVerificationCode(input: { email: string; code: string;
     throw new Error("Transactional email is not configured. Set RESEND_API_KEY and EMAIL_FROM.");
   }
 
-  const accepted = await getRedis().set(destinationKey(input.email, input.purpose), "1", "EX", 60, "NX");
-  if (accepted !== "OK") throw new Error("A verification message was sent recently. Wait before requesting another code.");
+  await reserveDelivery(input.email, input.purpose);
 
   const resend = new Resend(apiKey);
   const subject = input.purpose === "forget-password" ? "Reset your RoScout password" : input.purpose === "sign-in" ? "Your RoScout sign-in code" : "Verify your RoScout email";

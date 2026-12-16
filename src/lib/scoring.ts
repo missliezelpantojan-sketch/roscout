@@ -116,7 +116,8 @@ function weightedAvailableScore(factors: Record<string, Factor>): number | null 
 
 export function calculateScores(input: ScoreInput, now = new Date()) {
   const potentialFactorsMap = potentialFactors(input);
-  const sourceReliability = input.discoverySource?.includes("experimental") ? 0.55 : input.discoverySource?.startsWith("roblox-") ? 0.9 : 0.65;
+  const experimentalSource = input.discoverySource?.includes("experimental") || input.observations.some((item) => item.source.includes("experimental"));
+  const sourceReliability = experimentalSource ? 0.55 : input.discoverySource?.startsWith("roblox-") ? 0.9 : 0.65;
   const populatedFields = [input.title, input.creatorName, input.thumbnailUrl, input.currentCcu, input.totalVisits, input.favorites].filter((value) => value != null && value !== "").length;
   const completeness = (populatedFields / 6) * 100;
   const ageHours = input.lastObservedAt ? Math.max(0, (now.getTime() - input.lastObservedAt.getTime()) / 3_600_000) : Number.POSITIVE_INFINITY;
