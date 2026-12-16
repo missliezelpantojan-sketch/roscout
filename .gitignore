@@ -1,0 +1,16 @@
+node_modules
+.next
+out
+build
+dist
+coverage
+playwright-report
+test-results
+src/generated/prisma
+.env
+.env.*
+!.env.example
+*.log
+*.tsbuildinfo
+work/
+.DS_Store

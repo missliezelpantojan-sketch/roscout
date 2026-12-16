@@ -1,0 +1,760 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+  BANNED
+  DELETED
+}
+
+enum PlatformRole {
+  MEMBER
+  MODERATOR
+  ADMIN
+  OWNER
+}
+
+enum GameEligibility {
+  QUALIFIED
+  EXCLUDED
+  NEEDS_REVIEW
+  INSUFFICIENT_DATA
+}
+
+enum GameMetric {
+  CCU
+  VISITS
+  FAVORITES
+}
+
+enum ScanState {
+  STOPPED
+  STARTING
+  RUNNING
+  PAUSING
+  STOPPING
+  DEGRADED
+  ERROR
+}
+
+enum ScanRunStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  PARTIAL
+  FAILED
+  CANCELLED
+}
+
+enum ReviewStatus {
+  NOT_RUN
+  PASSED
+  FLAGGED
+  NEEDS_REVIEW
+  FAILED
+}
+
+enum SellerStatus {
+  NOT_STARTED
+  PENDING
+  ADDITIONAL_EVIDENCE_REQUIRED
+  UNDER_REVIEW
+  VERIFIED
+  REJECTED
+  SUSPENDED
+  EXPIRED
+}
+
+enum ListingStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  PUBLISHED
+  REJECTED
+  ARCHIVED
+  REMOVED
+}
+
+enum ModerationStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
+enum ModerationActionType {
+  KICK
+  TEMPORARY_SUSPENSION
+  BAN
+  UNBAN
+  SELLER_APPROVE
+  SELLER_REJECT
+  LISTING_REMOVE
+  RULE_OVERRIDE
+}
+
+enum IntegrationStatus {
+  NOT_CONFIGURED
+  CONNECTED
+  NEEDS_REAUTH
+  EXPIRED
+  REVOKED
+  PERMISSION_MISSING
+  RATE_LIMITED
+  INVALID
+  ERROR
+}
+
+enum PolicyType {
+  TERMS
+  PRIVACY
+  COOKIE
+  SELLER_TERMS
+  LISTING_RULES
+  COMMUNITY_RULES
+}
+
+model User {
+  id                     String                @id @default(cuid())
+  name                   String
+  email                  String                @unique
+  emailVerified          Boolean               @default(false)
+  image                  String?
+  username               String?               @unique
+  displayUsername        String?
+  twoFactorEnabled       Boolean               @default(false)
+  termsAcceptedVersion   String?
+  privacyAcceptedVersion String?
+  cookieAcceptedVersion  String?
+  createdAt              DateTime              @default(now())
+  updatedAt              DateTime              @updatedAt
+  status                 AccountStatus         @default(ACTIVE)
+  suspendedUntil         DateTime?
+  roles                  RoleAssignment[]
+  sessions               Session[]
+  accounts               Account[]
+  twoFactor              TwoFactor?
+  workspaceMemberships   WorkspaceMember[]
+  watchlists             WatchlistCollection[]
+  watchlistEntries       WatchlistEntry[]
+  sellerProfile          SellerProfile?
+  notifications          Notification[]
+  activities             ActivityEvent[]
+  loginEvents            LoginEvent[]
+  policyAcceptances      PolicyAcceptance[]
+  moderationTargets      ModerationCase[]      @relation("ModerationTarget")
+  moderationActions      ModerationAction[]    @relation("ModerationActor")
+  auditEvents            AuditLog[]            @relation("AuditActor")
+  appeals                Appeal[]
+  reports                Report[]
+  uploadedMedia          MediaObject[]         @relation("MediaOwner")
+  ownerRecord            PlatformOwner?
+
+  @@index([status, createdAt])
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@index([expiresAt])
+}
+
+model TwoFactor {
+  id          String @id @default(cuid())
+  secret      String
+  backupCodes String
+  userId      String @unique
+  user        User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model RoleAssignment {
+  id        String       @id @default(cuid())
+  userId    String
+  role      PlatformRole
+  grantedBy String?
+  grantedAt DateTime     @default(now())
+  revokedAt DateTime?
+  reason    String?
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, role])
+  @@index([role, revokedAt])
+}
+
+model PlatformOwner {
+  singletonKey  String   @id @default("owner")
+  userId        String   @unique
+  provisionedAt DateTime @default(now())
+  user          User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+}
+
+model Workspace {
+  id        String            @id @default(cuid())
+  name      String
+  createdAt DateTime          @default(now())
+  members   WorkspaceMember[]
+}
+
+model WorkspaceMember {
+  id          String    @id @default(cuid())
+  workspaceId String
+  userId      String
+  role        String    @default("owner")
+  createdAt   DateTime  @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+  @@index([userId])
+}
+
+model Game {
+  id              String             @id @default(cuid())
+  universeId      BigInt             @unique
+  placeId         BigInt?
+  title           String
+  description     String?
+  creatorId       BigInt?
+  creatorName     String?
+  creatorType     String?
+  thumbnailUrl    String?
+  thumbnailStatus String             @default("UNKNOWN")
+  gameUrl         String
+  currentCcu      BigInt?
+  totalVisits     BigInt?
+  favorites       BigInt?
+  category        String?
+  eligibility     GameEligibility    @default(INSUFFICIENT_DATA)
+  exclusionReason String?
+  discoverySource String?
+  discoveredAt    DateTime?
+  lastObservedAt  DateTime?
+  lastVerifiedAt  DateTime?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  observations    GameObservation[]
+  scoreRecords    OpportunityScore[]
+  reviews         GameReview[]
+  exclusions      GameExclusion[]
+  discoveries     GameDiscovery[]
+  watchlists      WatchlistEntry[]
+  sellerListings  SellerListing[]
+
+  @@index([eligibility, currentCcu])
+  @@index([category, eligibility])
+  @@index([lastObservedAt])
+}
+
+model GameObservation {
+  id               String     @id @default(cuid())
+  gameId           String
+  metric           GameMetric
+  value            Decimal?   @db.Decimal(24, 4)
+  source           String
+  sourceUrl        String?
+  sourceUpdatedAt  DateTime?
+  observedAt       DateTime   @default(now())
+  freshnessSeconds Int?
+  scanRunId        String?
+  game             Game       @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  scanRun          ScanRun?   @relation(fields: [scanRunId], references: [id], onDelete: SetNull)
+
+  @@index([gameId, metric, observedAt])
+  @@index([source, observedAt])
+}
+
+model OpportunityScore {
+  id          String   @id @default(cuid())
+  gameId      String
+  version     String
+  potential   Float?
+  confidence  Float?
+  factors     Json
+  reasons     Json
+  evidenceIds Json
+  scoredAt    DateTime @default(now())
+  game        Game     @relation(fields: [gameId], references: [id], onDelete: Cascade)
+
+  @@index([gameId, scoredAt])
+  @@index([version, potential])
+}
+
+model GameReview {
+  id            String       @id @default(cuid())
+  gameId        String
+  titleHash     String
+  imageHash     String?
+  provider      String?
+  model         String?
+  promptVersion String
+  status        ReviewStatus @default(NOT_RUN)
+  titleAnalysis Json?
+  imageAnalysis Json?
+  policyFlags   Json?
+  confidence    Float?
+  reason        String?
+  reviewedAt    DateTime     @default(now())
+  game          Game         @relation(fields: [gameId], references: [id], onDelete: Cascade)
+
+  @@index([gameId, reviewedAt])
+}
+
+model ExclusionRule {
+  id            String   @id @default(cuid())
+  label         String
+  category      String
+  pattern       String
+  exactMatch    Boolean  @default(false)
+  enabled       Boolean  @default(true)
+  policyVersion String
+  createdBy     String?
+  createdAt     DateTime @default(now())
+
+  @@index([enabled, category])
+}
+
+model GameExclusion {
+  id            String   @id @default(cuid())
+  gameId        String
+  ruleId        String?
+  decision      String
+  reason        String
+  evidence      Json?
+  policyVersion String
+  decidedBy     String?
+  createdAt     DateTime @default(now())
+  game          Game     @relation(fields: [gameId], references: [id], onDelete: Cascade)
+
+  @@index([gameId, createdAt])
+}
+
+model DiscoveryQuery {
+  id          String          @id @default(cuid())
+  phrase      String
+  category    String
+  source      String
+  language    String          @default("en")
+  active      Boolean         @default(true)
+  weight      Float           @default(1)
+  lastRunAt   DateTime?
+  resultCount Int             @default(0)
+  errorCount  Int             @default(0)
+  createdBy   String?
+  createdAt   DateTime        @default(now())
+  discoveries GameDiscovery[]
+  scanRuns    ScanRun[]
+
+  @@unique([phrase, category, source])
+  @@index([active, category])
+}
+
+model GameDiscovery {
+  id           String         @id @default(cuid())
+  gameId       String
+  queryId      String
+  source       String
+  discoveredAt DateTime       @default(now())
+  game         Game           @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  query        DiscoveryQuery @relation(fields: [queryId], references: [id], onDelete: Restrict)
+
+  @@unique([gameId, queryId])
+  @@index([queryId, discoveredAt])
+}
+
+model ScanRun {
+  id             String            @id @default(cuid())
+  status         ScanRunStatus     @default(QUEUED)
+  source         String
+  queryId        String?
+  startedAt      DateTime?
+  endedAt        DateTime?
+  candidatesSeen Int               @default(0)
+  gamesUpdated   Int               @default(0)
+  excludedCount  Int               @default(0)
+  reviewCount    Int               @default(0)
+  errorCode      String?
+  errorMessage   String?
+  retryAfter     DateTime?
+  createdAt      DateTime          @default(now())
+  observations   GameObservation[]
+  query          DiscoveryQuery?   @relation(fields: [queryId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([source, createdAt])
+}
+
+model ScannerControl {
+  id             String    @id @default("global")
+  state          ScanState @default(STOPPED)
+  desiredState   ScanState @default(STOPPED)
+  updatedAt      DateTime  @updatedAt
+  updatedBy      String?
+  leaseOwner     String?
+  leaseExpiresAt DateTime?
+  lastError      String?
+
+  @@index([state, updatedAt])
+}
+
+model WorkerHeartbeat {
+  id         String   @id
+  workerId   String
+  queueName  String
+  lastSeenAt DateTime @default(now())
+  details    Json?
+
+  @@index([queueName, lastSeenAt])
+}
+
+model WatchlistCollection {
+  id        String           @id @default(cuid())
+  userId    String
+  name      String
+  createdAt DateTime         @default(now())
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  entries   WatchlistEntry[]
+
+  @@unique([userId, name])
+  @@index([userId])
+}
+
+model WatchlistEntry {
+  id           String               @id @default(cuid())
+  userId       String
+  gameId       String
+  collectionId String?
+  note         String?
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+  user         User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  game         Game                 @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  collection   WatchlistCollection? @relation(fields: [collectionId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, gameId])
+  @@index([userId, createdAt])
+  @@index([collectionId])
+}
+
+model SellerProfile {
+  id             String               @id @default(cuid())
+  userId         String               @unique
+  status         SellerStatus         @default(NOT_STARTED)
+  robloxUserId   BigInt?
+  robloxUsername String?
+  verifiedAt     DateTime?
+  expiresAt      DateTime?
+  reviewReason   String?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+  user           User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  verifications  SellerVerification[]
+  listings       SellerListing[]
+}
+
+model SellerVerification {
+  id                 String           @id @default(cuid())
+  sellerProfileId    String
+  status             SellerStatus     @default(PENDING)
+  claimUniverseId    BigInt?
+  claimPlaceId       BigInt?
+  claimedCreatorId   BigInt?
+  challengeTokenHash String?
+  challengeExpiresAt DateTime?
+  challengeIssuedAt  DateTime?
+  challengeAttempts  Int              @default(0)
+  challengeRotations Int              @default(0)
+  botOutcome         String?
+  botConfidence      Float?
+  reason             String?
+  evidenceSummary    Json?
+  submittedAt        DateTime         @default(now())
+  reviewedAt         DateTime?
+  reviewerId         String?
+  sellerProfile      SellerProfile    @relation(fields: [sellerProfileId], references: [id], onDelete: Cascade)
+  evidence           SellerEvidence[]
+
+  @@index([sellerProfileId, submittedAt])
+  @@index([status, submittedAt])
+  @@index([claimUniverseId, status])
+}
+
+model SellerEvidence {
+  id             String             @id @default(cuid())
+  verificationId String
+  evidenceType   String
+  sourceUrl      String?
+  storageKey     String?
+  description    String?
+  contentHash    String?
+  reviewedByBot  Boolean            @default(false)
+  botResult      Json?
+  createdAt      DateTime           @default(now())
+  verification   SellerVerification @relation(fields: [verificationId], references: [id], onDelete: Cascade)
+
+  @@index([verificationId, createdAt])
+}
+
+model SellerListing {
+  id              String        @id @default(cuid())
+  sellerProfileId String
+  gameId          String
+  status          ListingStatus @default(DRAFT)
+  title           String
+  description     String
+  askingTerms     String?
+  verificationId  String?
+  submittedAt     DateTime?
+  reviewedAt      DateTime?
+  reviewerId      String?
+  rejectionReason String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  sellerProfile   SellerProfile @relation(fields: [sellerProfileId], references: [id], onDelete: Cascade)
+  game            Game          @relation(fields: [gameId], references: [id], onDelete: Restrict)
+
+  @@index([status, submittedAt])
+  @@index([sellerProfileId, createdAt])
+  @@index([gameId, status])
+}
+
+model IntegrationCredential {
+  id              String            @id @default(cuid())
+  provider        String
+  status          IntegrationStatus @default(NOT_CONFIGURED)
+  encryptedSecret String?
+  keyVersion      String?
+  scopes          Json?
+  config          Json?
+  lastTestAt      DateTime?
+  lastSuccessAt   DateTime?
+  lastError       String?
+  rateLimitState  Json?
+  usage           Json?
+  updatedAt       DateTime          @updatedAt
+  updatedBy       String?
+
+  @@unique([provider])
+}
+
+model MediaObject {
+  id          String   @id @default(cuid())
+  ownerUserId String?
+  storageKey  String   @unique
+  contentType String
+  bytes       Int
+  sha256      String
+  width       Int?
+  height      Int?
+  sourceUrl   String?
+  status      String   @default("READY")
+  createdAt   DateTime @default(now())
+  owner       User?    @relation("MediaOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
+
+  @@index([ownerUserId, createdAt])
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  kind      String
+  title     String
+  body      String
+  data      Json?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+}
+
+model ActivityEvent {
+  id         String   @id @default(cuid())
+  userId     String
+  eventType  String
+  summary    String
+  objectType String?
+  objectId   String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model LoginEvent {
+  id        String   @id @default(cuid())
+  userId    String?
+  emailHash String?
+  success   Boolean
+  ipHash    String?
+  userAgent String?
+  riskFlags Json?
+  createdAt DateTime @default(now())
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([emailHash, createdAt])
+}
+
+model PolicyDocument {
+  id          String             @id @default(cuid())
+  type        PolicyType
+  version     String
+  title       String
+  content     String
+  contentHash String
+  status      String             @default("DRAFT")
+  effectiveAt DateTime?
+  createdAt   DateTime           @default(now())
+  acceptances PolicyAcceptance[]
+
+  @@unique([type, version])
+  @@index([type, status])
+}
+
+model PolicyAcceptance {
+  id         String         @id @default(cuid())
+  userId     String
+  policyId   String
+  acceptedAt DateTime       @default(now())
+  ipHash     String?
+  userAgent  String?
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  policy     PolicyDocument @relation(fields: [policyId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, policyId])
+  @@index([userId, acceptedAt])
+}
+
+model ModerationCase {
+  id           String             @id @default(cuid())
+  targetUserId String?
+  subjectType  String
+  subjectId    String
+  status       ModerationStatus   @default(OPEN)
+  reason       String
+  evidence     Json?
+  openedAt     DateTime           @default(now())
+  closedAt     DateTime?
+  target       User?              @relation("ModerationTarget", fields: [targetUserId], references: [id], onDelete: SetNull)
+  actions      ModerationAction[]
+  reports      Report[]
+
+  @@index([status, openedAt])
+  @@index([targetUserId, openedAt])
+}
+
+model ModerationAction {
+  id              String               @id @default(cuid())
+  caseId          String?
+  actorUserId     String
+  targetUserId    String?
+  action          ModerationActionType
+  reason          String
+  durationSeconds Int?
+  createdAt       DateTime             @default(now())
+  case            ModerationCase?      @relation(fields: [caseId], references: [id], onDelete: SetNull)
+  actor           User                 @relation("ModerationActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([targetUserId, createdAt])
+  @@index([actorUserId, createdAt])
+}
+
+model Report {
+  id             String          @id @default(cuid())
+  reporterUserId String?
+  caseId         String?
+  targetType     String
+  targetId       String
+  reason         String
+  details        String?
+  status         String          @default("OPEN")
+  createdAt      DateTime        @default(now())
+  reporter       User?           @relation(fields: [reporterUserId], references: [id], onDelete: SetNull)
+  case           ModerationCase? @relation(fields: [caseId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+}
+
+model Appeal {
+  id           String    @id @default(cuid())
+  userId       String
+  moderationId String
+  reason       String
+  evidence     Json?
+  status       String    @default("OPEN")
+  submittedAt  DateTime  @default(now())
+  resolvedAt   DateTime?
+  resolvedBy   String?
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, submittedAt])
+  @@index([status, submittedAt])
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorUserId String?
+  action      String
+  targetType  String?
+  targetId    String?
+  reason      String?
+  requestId   String?
+  before      Json?
+  after       Json?
+  outcome     String
+  createdAt   DateTime @default(now())
+  actor       User?    @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([actorUserId, createdAt])
+  @@index([targetType, targetId, createdAt])
+}
