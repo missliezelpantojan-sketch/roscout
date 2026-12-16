@@ -2,9 +2,15 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { CURRENT_POLICY_VERSIONS } from "@/content/policy-versions";
+
+type RegistrationReadiness = {
+  status: "ready" | "not_ready";
+  checks: { database: boolean; redis: boolean; authConfiguration: boolean; verificationEmail: boolean };
+  missingConfiguration: string[];
+};
 
 export function AuthForm({ mode, twoFactor = false }: { mode: "sign-in" | "sign-up"; twoFactor?: boolean }) {
   const router = useRouter();
@@ -18,8 +24,21 @@ export function AuthForm({ mode, twoFactor = false }: { mode: "sign-in" | "sign-
   const [accepted, setAccepted] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [readiness, setReadiness] = useState<RegistrationReadiness | null>(null);
 
   const isSignUp = mode === "sign-up";
+
+  useEffect(() => {
+    if (!isSignUp) return;
+    let active = true;
+    void fetch("/api/v1/health/ready", { cache: "no-store" }).then(async (response) => {
+      const body = await response.json() as RegistrationReadiness;
+      if (active) setReadiness(body);
+    }).catch(() => {
+      if (active) setReadiness({ status: "not_ready", checks: { database: false, redis: false, authConfiguration: false, verificationEmail: false }, missingConfiguration: [] });
+    });
+    return () => { active = false; };
+  }, [isSignUp]);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -38,7 +57,10 @@ export function AuthForm({ mode, twoFactor = false }: { mode: "sign-in" | "sign-
           privacyAcceptedVersion: CURRENT_POLICY_VERSIONS.PRIVACY,
           cookieAcceptedVersion: CURRENT_POLICY_VERSIONS.COOKIE
         });
-        if (result.error) throw new Error(result.error.message ?? "Could not create your account.");
+        if (result.error) {
+          if ((result.error.status ?? 0) >= 500) throw new Error("Registration could not finish because an account service is unavailable. Check service readiness below; if a verification email arrived, verify that account instead of registering again.");
+          throw new Error(result.error.message ?? "Could not create your account.");
+        }
         setStep("verify");
         setMessage("If the address can receive mail, a six-digit verification code is on its way.");
       } else {
@@ -117,6 +139,7 @@ export function AuthForm({ mode, twoFactor = false }: { mode: "sign-in" | "sign-
     <div className="brand" style={{ marginBottom: 22 }}><span className="brand-mark">R</span><span className="brand-copy">RO SCOUT<small>OPPORTUNITY INTELLIGENCE</small></span></div>
     <h1>{step === "verify" ? (isSignUp ? "Verify your email" : "Authenticator check") : step === "email-code" ? "Sign in with email code" : isSignUp ? "Create your account" : "Welcome back"}</h1>
     <p>{step === "verify" ? isSignUp ? `Enter the six-digit code sent to ${email}.` : "Enter the six-digit code from your authenticator app." : step === "email-code" ? `Enter the six-digit code sent to ${email}.` : isSignUp ? "Set up a secure RoScout research account." : "Sign in to your RoScout workspace."}</p>
+    {isSignUp && readiness?.status === "not_ready" && <div className="notice" role="alert" style={{ margin: "12px 0" }}><strong>Account creation is not ready on this server.</strong><p style={{ margin: "7px 0 0" }}>It needs a working database and Redis, secure auth secrets, and a real verification-email sender. {readiness.missingConfiguration.length ? `Missing configuration: ${readiness.missingConfiguration.join(", ")}.` : "Some services are offline or not configured."} Check <a href="/api/v1/health/ready" target="_blank" rel="noreferrer" style={{ color: "#f0d28d" }}>service readiness</a> or ask the site operator to configure it.</p></div>}
     {step === "form" ? <form className="stack" onSubmit={submit}>
       {isSignUp && <label className="field">Display name<input className="control" autoComplete="name" required maxLength={80} value={name} onChange={(event) => setName(event.target.value)} /></label>}
       {isSignUp && <label className="field">Username<input className="control" autoComplete="username" required minLength={3} maxLength={30} pattern="[A-Za-z0-9_.]+" value={username} onChange={(event) => setUsername(event.target.value)} /></label>}

@@ -15,7 +15,7 @@ This checklist follows the dependency order in Master Production Blueprint v5.0.
 - [x] Add PostgreSQL schema and versioned migrations, foreign keys, uniqueness, and query indexes.
 - [x] Add Redis/BullMQ worker and scheduler as an independent process, plus health and heartbeat endpoints.
 - [x] Add environment validation, structured redacted logs, secure headers, readiness/liveness checks, and local/CI run instructions.
-- [ ] Run a clean install, database migration, and production build.
+- [ ] Run a clean install and apply migrations to a configured database. The local production build and schema validation pass; this checkout has no database service or deployment environment.
 
 ## Phase 2 — Accounts and owner security
 
@@ -84,10 +84,22 @@ This checklist follows the dependency order in Master Production Blueprint v5.0.
 - [ ] Obtain operator credentials, legal entity/jurisdiction details, and deployment/domain access; publish only after the operator's legal and production review.
 - [ ] Report completed features, test evidence, security findings, and unresolved external limitations without claiming unverified behavior.
 
+## Phase 10 — Scouting and LiveOps handoff
+
+- [x] Add the private staff scouting pipeline, persisted lead stages, duplicate-game guard, pass reasons, and audit reasons.
+- [x] Add the five manual fit checks; uncertain clone, modded, infringement, production-quality, or artificial-statistics claims stay in human review.
+- [x] Add public-source contact notes, creator Discord fields, creator-interest tracking, and the required `RADON x (Game Name)` group-chat title.
+- [x] Add current offer, expected ownership percentage, weekly/bi-weekly LiveOps cadence, and a separate 100%-value Eval estimate in USD or Robux.
+- [x] Add all 14 required dashboard screenshot categories, creator-permission/readability/currentness attestations, private object storage, and MFA/step-up access.
+- [x] Require a complete evidence packet, clear fit checks, deal terms, created group chat, and recorded handoff before submission to LiveOps review.
+- [ ] Apply the scouting migration to a real database and exercise lead creation, every stage, duplicate/pass paths, private uploads, staff access boundaries, and complete submission end to end.
+- [ ] Connect an approved Discord integration only if the operator wants RoScout to create group chats or send handoff messages. Current workflow is intentionally manual and records the scout's actions.
+
 ## External configuration required for live launch
 
 - [ ] Hosted PostgreSQL and Redis URLs with backup/recovery capability.
 - [ ] Transactional email provider account, verified sender domain, and server API key.
+- [ ] Configure Docker Desktop for local services or hosted PostgreSQL, Redis, and S3-compatible storage for the deployed app; set real auth secrets and sender credentials in the deployment secret manager.
 - [ ] HTTPS domain and deployment platform with separate worker support.
 - [ ] Object storage and encryption key/KMS for uploads and integration secrets.
 - [ ] Optional AI provider credentials and model/data-retention policy.

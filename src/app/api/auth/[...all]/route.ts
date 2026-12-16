@@ -103,8 +103,18 @@ async function recordLoginAttempt(email: string, ip: string, userAgent: string |
   });
 }
 
-export const GET = handle;
-export const POST = handle;
-export const PUT = handle;
-export const PATCH = handle;
-export const DELETE = handle;
+async function safeHandle(request: Request): Promise<Response> {
+  try { return await handle(request); }
+  catch (error) {
+    const pathname = new URL(request.url).pathname;
+    console.error(JSON.stringify({ level: "error", event: "auth.request.failed", path: pathname, code: error instanceof Error ? error.name : "unknown" }));
+    const action = pathname.endsWith("/sign-up/email") ? "Registration" : "Account access";
+    return Response.json({ message: `${action} is temporarily unavailable. Check /api/v1/health/ready for service status and setup requirements.` }, { status: 503, headers: { "cache-control": "no-store" } });
+  }
+}
+
+export const GET = safeHandle;
+export const POST = safeHandle;
+export const PUT = safeHandle;
+export const PATCH = safeHandle;
+export const DELETE = safeHandle;

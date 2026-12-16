@@ -1,7 +1,7 @@
 import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getServerEnv } from "@/lib/env";
 import { getPrisma } from "@/lib/prisma";
-import { accessErrorResponse, requireIdentity } from "@/lib/request-auth";
+import { accessErrorResponse, requireIdentity, requirePrivilegedIdentity } from "@/lib/request-auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,8 +10,12 @@ export async function GET(request: Request, context: { params: Promise<{ mediaId
   try {
     const identity = await requireIdentity(request.headers);
     const { mediaId } = await context.params;
-    const media = await getPrisma().mediaObject.findFirst({ where: { id: mediaId, ownerUserId: identity.id, status: "READY" } });
+    const db = getPrisma();
+    const media = await db.mediaObject.findFirst({ where: { id: mediaId, status: "READY" } });
     if (!media) return Response.json({ error: "Image not found." }, { status: 404 });
+    const scoutScreenshot = await db.scoutEvidence.findFirst({ where: { mediaObjectId: media.id }, select: { id: true } });
+    if (scoutScreenshot) await requirePrivilegedIdentity(request.headers, ["OWNER", "ADMIN"], true);
+    else if (media.ownerUserId !== identity.id) return Response.json({ error: "Image not found." }, { status: 404 });
     const env = getServerEnv();
     if (!env.S3_ENDPOINT || !env.S3_BUCKET || !env.S3_ACCESS_KEY_ID || !env.S3_SECRET_ACCESS_KEY) return Response.json({ error: "Profile image storage is unavailable." }, { status: 503 });
     const client = new S3Client({ endpoint: env.S3_ENDPOINT, region: env.S3_REGION, forcePathStyle: env.S3_FORCE_PATH_STYLE === "true", credentials: { accessKeyId: env.S3_ACCESS_KEY_ID, secretAccessKey: env.S3_SECRET_ACCESS_KEY } });

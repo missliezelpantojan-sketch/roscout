@@ -39,6 +39,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </nav>
       <div className="nav-label">Administration</div>
       <nav className="side-nav" aria-label="Administration">
+        <Link href="/scouting" onClick={() => setOpen(false)} className={`side-link${pathname.startsWith("/scouting") ? " active" : ""}`}><span className="nav-icon" aria-hidden="true">↗</span>Scouting pipeline</Link>
         <Link href="/admin" onClick={() => setOpen(false)} className={`side-link${pathname.startsWith("/admin") ? " active" : ""}`}><span className="nav-icon" aria-hidden="true">⌘</span>Admin console</Link>
       </nav>
       <div className="sidebar-bottom"><strong>PUBLIC DATA SOURCES</strong>No Roblox account, cookie, or paid key is requested for public discovery. Experimental web search stays off until reviewed.<br /><br /><button className="button button-small button-quiet" style={{ width: "100%", justifyContent: "flex-start" }} onClick={() => void signOut()}>Sign out</button><div style={{ marginTop: 8 }}>RoScout · v0.1</div></div>
