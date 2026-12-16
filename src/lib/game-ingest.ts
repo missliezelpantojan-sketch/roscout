@@ -1,5 +1,6 @@
 import "server-only";
 import { Prisma } from "@/generated/prisma/client";
+import type { GameMetric } from "@/generated/prisma/enums";
 import { getPrisma } from "@/lib/prisma";
 import { classifyGame } from "@/lib/exclusions";
 import { calculateScores, type MetricObservation } from "@/lib/scoring";
@@ -17,16 +18,22 @@ export async function ingestRobloxGame(input: {
   discoveryQueryId?: string;
   category: string;
   scanRunId?: string;
+  metricSource?: string;
+  metricSourceUrl?: string;
+  additionalMetrics?: Array<{ metric: GameMetric; value: number | null | undefined }>;
 }) {
   const db = getPrisma();
   const now = new Date();
   const placeId = input.game.rootPlaceId;
   const gameUrl = `https://www.roblox.com/games/${placeId ?? input.game.id}`;
-  const stats = [
+  const stats: Array<[GameMetric, number | null | undefined]> = [
     ["CCU", input.game.playing],
     ["VISITS", input.game.visits],
-    ["FAVORITES", input.game.favoritedCount]
-  ] as const;
+    ["FAVORITES", input.game.favoritedCount],
+    ...(input.additionalMetrics ?? []).map((item) => [item.metric, item.value] as [GameMetric, number | null | undefined])
+  ];
+  const metricSource = input.metricSource ?? SOURCE;
+  const metricSourceUrl = input.metricSourceUrl ?? SOURCE_URL;
   const result = await db.$transaction(async (tx) => {
     const game = await tx.game.upsert({
       where: { universeId: BigInt(input.game.id) },
@@ -82,8 +89,8 @@ export async function ingestRobloxGame(input: {
       gameId: game.id,
       metric,
       value: new Prisma.Decimal(value),
-      source: SOURCE,
-      sourceUrl: SOURCE_URL,
+      source: metricSource,
+      sourceUrl: metricSourceUrl,
       sourceUpdatedAt: null,
       observedAt: now,
       freshnessSeconds: null,

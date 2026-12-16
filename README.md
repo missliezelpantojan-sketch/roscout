@@ -14,9 +14,9 @@ No production provider is reported as connected until it has been configured and
 
 ## Current implementation state
 
-The greenfield app includes account flows, policy versioning, discovery and research views, evidence-based scoring/exclusions, a Redis/BullMQ discovery worker, watchlists, seller claims/listings, moderation and appeals, an MFA-protected admin console, integration settings, health routes, and private profile image storage. See [docs/IMPLEMENTATION_CHECKLIST.md](docs/IMPLEMENTATION_CHECKLIST.md) for the feature and release gates.
+The app includes account flows, policy versioning, discovery and research views, evidence-based scoring/exclusions, a Redis/BullMQ discovery worker, watchlists, seller claims/listings, moderation and appeals, an MFA-protected admin console, integration settings, health routes, private profile image storage, and a separately gated RoTrends analytics feed. See [docs/ROTRENDS_SOURCE.md](docs/ROTRENDS_SOURCE.md) for the feed, provenance, and permission gate, and [docs/IMPLEMENTATION_CHECKLIST.md](docs/IMPLEMENTATION_CHECKLIST.md) for release gates.
 
-Local validation covers TypeScript, ESLint, 14 unit tests, Prisma schema validation, and a Next.js production build. Database-backed acceptance tests still require PostgreSQL, Redis, a real email sender, and object storage. This checkout is not deployed and cannot be called production-ready without production credentials and an operator-owned host. Roblox web discovery remains disabled until an operator reviews the exact source and purpose and enables the explicit policy gate.
+Local validation covers TypeScript, ESLint, 17 unit tests, Prisma schema validation, and a Next.js production build. Database-backed acceptance tests still require PostgreSQL, Redis, a real email sender, and object storage. This checkout is not deployed and cannot be called production-ready without production credentials and an operator-owned host. Roblox web discovery remains disabled until an operator reviews the exact source and purpose and enables the explicit policy gate.
 
 ## Local development
 
@@ -26,6 +26,6 @@ Run `docker compose up -d --build` to start PostgreSQL, Redis, private MinIO sto
 
 ## Production launch gates
 
-This repository contains deployable web and worker images plus a local full-stack Compose topology. A real public launch still requires an operator-owned HTTPS domain and host, managed PostgreSQL and Redis with tested backups, a verified email sender and Resend key, private object storage, production secrets, a reviewed Roblox discovery source policy, monitoring, and legal review of the draft policies. Do not turn on the experimental Roblox web-search source until its current source terms and use are approved. The application does not report these external systems as connected just because a credential field exists.
+This repository contains deployable web and worker images plus a local full-stack Compose topology. A real public launch still requires an operator-owned HTTPS domain and host, managed PostgreSQL and Redis with tested backups, a verified email sender and Resend key, private object storage, production secrets, monitoring, and legal review of the draft policies. Roblox web search remains separately gated as experimental. RoTrends data requires the operator's written permission to remain valid and a current source-policy review; its integration does not claim the source is a documented public API. The application does not report external systems as connected just because a credential field exists.
 
 The `pnpm test` suite covers discovery-policy guards, deterministic exclusions, and score behavior. `pnpm typecheck`, `pnpm lint`, `pnpm exec prisma validate`, and `pnpm build` are the local code checks. A real migration and end-to-end service flow require the configured PostgreSQL, Redis, email, and storage services.

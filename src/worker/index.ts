@@ -3,10 +3,12 @@ import { Worker, type Job } from "bullmq";
 import { getPrisma } from "@/lib/prisma";
 import { getRedis } from "@/lib/redis";
 import { DISCOVERY_QUEUE_NAME, getDiscoveryQueue } from "@/lib/discovery-queue";
-import { fetchGameDetails, fetchGameThumbnails, RobloxProviderError, searchGamesExperimental } from "@/lib/roblox-public";
+import { fetchGameDetails, fetchGameThumbnails, RobloxProviderError, searchGamesExperimental, type RobloxGame } from "@/lib/roblox-public";
+import { fetchRoTrendsTrending, RoTrendsProviderError } from "@/lib/rotrends";
 import { ingestRobloxGame } from "@/lib/game-ingest";
-import { DEFAULT_DISCOVERY_QUERIES, isDiscoveryPolicyApproved, WEB_DISCOVERY_SOURCE } from "@/lib/discovery-config";
+import { DEFAULT_DISCOVERY_QUERIES, DEFAULT_ROTRENDS_DISCOVERY_QUERIES, isDiscoveryPolicyApproved, isRoTrendsPolicyApproved, ROTRENDS_DISCOVERY_SOURCE, ROTRENDS_METRIC_SOURCE, WEB_DISCOVERY_SOURCE } from "@/lib/discovery-config";
 import { getServerEnv } from "@/lib/env";
+import type { GameMetric } from "@/generated/prisma/enums";
 
 type DiscoveryQueryJob = { queryId: string; scanRunId: string; cycleId: string; rateRetry?: number };
 const workerId = `rosc-worker-${process.pid}-${randomUUID().slice(0, 8)}`;
@@ -57,11 +59,15 @@ async function queueCycle(job: Job): Promise<{ queued: number }> {
   const control = await db.scannerControl.findUnique({ where: { id: "global" } });
   if (control?.desiredState !== "RUNNING") return { queued: 0 };
   const env = getServerEnv();
-  if (!isDiscoveryPolicyApproved({ enabled: env.ROBLOX_WEB_DISCOVERY_ENABLED, reviewedAt: env.ROBLOX_DISCOVERY_REVIEWED_AT, policyVersion: env.ROBLOX_DISCOVERY_POLICY_VERSION })) {
+  const approvedSources = [
+    ...(isDiscoveryPolicyApproved({ enabled: env.ROBLOX_WEB_DISCOVERY_ENABLED, reviewedAt: env.ROBLOX_DISCOVERY_REVIEWED_AT, policyVersion: env.ROBLOX_DISCOVERY_POLICY_VERSION }) ? [WEB_DISCOVERY_SOURCE] : []),
+    ...(isRoTrendsPolicyApproved({ enabled: env.ROTRENDS_DISCOVERY_ENABLED, reviewedAt: env.ROTRENDS_DISCOVERY_REVIEWED_AT, policyVersion: env.ROTRENDS_DISCOVERY_POLICY_VERSION }) ? [ROTRENDS_DISCOVERY_SOURCE] : [])
+  ];
+  if (!approvedSources.length) {
     await db.scannerControl.update({ where: { id: "global" }, data: { state: "DEGRADED", lastError: "DISCOVERY_DISABLED" } });
     return { queued: 0 };
   }
-  const queries = await db.discoveryQuery.findMany({ where: { active: true, source: "roblox-web-search-experimental" }, orderBy: [{ weight: "desc" }, { createdAt: "asc" }], take: 100 });
+  const queries = await db.discoveryQuery.findMany({ where: { active: true, source: { in: approvedSources } }, orderBy: [{ weight: "desc" }, { createdAt: "asc" }], take: 100 });
   const cycleId = String(job.id ?? `${Date.now()}`);
   let queued = 0;
   for (const [index, query] of queries.entries()) {
@@ -92,35 +98,79 @@ async function runQuery(job: Job<DiscoveryQueryJob>): Promise<{ seen: number; up
 
   await db.scanRun.update({ where: { id: scanRunId }, data: { status: "RUNNING", startedAt: new Date() } });
   try {
-    const universeIds = await searchGamesExperimental(query.phrase);
-    const [games, thumbnails] = await Promise.all([fetchGameDetails(universeIds), fetchGameThumbnails(universeIds)]);
+    const env = getServerEnv();
+    const rotrendsQuery = query.source === ROTRENDS_DISCOVERY_SOURCE;
+    if (rotrendsQuery && !isRoTrendsPolicyApproved({ enabled: env.ROTRENDS_DISCOVERY_ENABLED, reviewedAt: env.ROTRENDS_DISCOVERY_REVIEWED_AT, policyVersion: env.ROTRENDS_DISCOVERY_POLICY_VERSION })) {
+      throw new RoTrendsProviderError("RoTrends discovery is disabled until the operator records its written-permission review.", "DISCOVERY_DISABLED");
+    }
+    let candidateCount = 0;
+    const candidates: Array<{ game: RobloxGame; thumbnailUrl?: string; metricSource?: string; metricSourceUrl?: string; additionalMetrics?: Array<{ metric: GameMetric; value: number | null | undefined }> }> = [];
+    if (rotrendsQuery) {
+      const snapshot = await fetchRoTrendsTrending();
+      candidateCount = snapshot.games.length;
+      for (const row of snapshot.games) {
+        candidates.push({
+          game: {
+            id: row.game_id,
+            rootPlaceId: row.place_id ?? undefined,
+            name: row.game_name,
+            creator: row.creator_name ? { name: row.creator_name } : undefined,
+            playing: row.playing ?? null,
+            visits: row.visits ?? null,
+            favoritedCount: row.favorited_count ?? null
+          },
+          thumbnailUrl: row.icon_url ?? undefined,
+          metricSource: ROTRENDS_METRIC_SOURCE,
+          metricSourceUrl: snapshot.sourceUrl,
+          additionalMetrics: [
+            ["RANK", row.rank],
+            ["RANK_CHANGE_DAY", row.rank_change_day],
+            ["RANK_CHANGE_WEEK", row.rank_change_week],
+            ["RANK_CHANGE_MONTH", row.rank_change_month],
+            ["AVG_SESSION_DURATION_ESTIMATE", row.est_avg_session_duration_naive],
+            ["EARNING_RANK", row.earning_rank],
+            ["LIKE_RATIO", row.like_ratio],
+            ["UP_VOTES", row.up_votes],
+            ["DOWN_VOTES", row.down_votes]
+          ].map(([metric, value]) => ({ metric: metric as GameMetric, value: value as number | null | undefined }))
+        });
+      }
+    } else {
+      const universeIds = await searchGamesExperimental(query.phrase);
+      const [games, thumbnails] = await Promise.all([fetchGameDetails(universeIds), fetchGameThumbnails(universeIds)]);
+      candidateCount = universeIds.length;
+      candidates.push(...games.map((game) => ({ game, thumbnailUrl: thumbnails.get(game.id) })));
+    }
     let updated = 0;
     let excluded = 0;
     let reviewed = 0;
-    for (const game of games) {
+    for (const candidate of candidates) {
       const currentControl = await db.scannerControl.findUnique({ where: { id: "global" }, select: { desiredState: true } });
       if (currentControl?.desiredState !== "RUNNING") break;
       const result = await ingestRobloxGame({
-        game,
-        thumbnailUrl: thumbnails.get(game.id),
+        game: candidate.game,
+        thumbnailUrl: candidate.thumbnailUrl,
         discoverySource: query.source,
         queryPhrase: query.phrase,
         discoveryQueryId: query.id,
         category: query.category,
-        scanRunId
+        scanRunId,
+        metricSource: candidate.metricSource,
+        metricSourceUrl: candidate.metricSourceUrl,
+        additionalMetrics: candidate.additionalMetrics
       });
       updated += 1;
       if (result.classification.decision === "EXCLUDED") excluded += 1;
       if (result.classification.decision === "NEEDS_REVIEW" || result.classification.decision === "INSUFFICIENT_DATA") reviewed += 1;
     }
     await db.$transaction([
-      db.scanRun.update({ where: { id: scanRunId }, data: { status: "SUCCEEDED", endedAt: new Date(), candidatesSeen: universeIds.length, gamesUpdated: updated, excludedCount: excluded, reviewCount: reviewed } }),
-      db.discoveryQuery.update({ where: { id: query.id }, data: { lastRunAt: new Date(), resultCount: universeIds.length, errorCount: 0 } }),
+      db.scanRun.update({ where: { id: scanRunId }, data: { status: "SUCCEEDED", endedAt: new Date(), candidatesSeen: candidateCount, gamesUpdated: updated, excludedCount: excluded, reviewCount: reviewed } }),
+      db.discoveryQuery.update({ where: { id: query.id }, data: { lastRunAt: new Date(), resultCount: candidateCount, errorCount: 0 } }),
       db.scannerControl.updateMany({ where: { id: "global", desiredState: "RUNNING", state: { not: "ERROR" } }, data: { state: "RUNNING", lastError: null } })
     ]);
-    return { seen: universeIds.length, updated, excluded, reviewed };
+    return { seen: candidateCount, updated, excluded, reviewed };
   } catch (error) {
-    const providerError = error instanceof RobloxProviderError ? error : null;
+    const providerError = error instanceof RobloxProviderError || error instanceof RoTrendsProviderError ? error : null;
     if (providerError?.status === 429 && rateRetry < 2) {
       const retryAfter = new Date(Date.now() + Math.min(providerError.retryAfterMs || 60_000, 15 * 60_000));
       const retryRun = await db.scanRun.create({ data: { status: "QUEUED", source: query.source, queryId: query.id, retryAfter } });
@@ -156,6 +206,10 @@ async function main() {
   if (redis.status === "wait") await redis.connect();
   await db.discoveryQuery.createMany({
     data: DEFAULT_DISCOVERY_QUERIES.map(([phrase, category]) => ({ phrase, category, source: WEB_DISCOVERY_SOURCE, createdBy: "system:discovery-defaults" })),
+    skipDuplicates: true
+  });
+  await db.discoveryQuery.createMany({
+    data: DEFAULT_ROTRENDS_DISCOVERY_QUERIES.map(([phrase, category]) => ({ phrase, category, source: ROTRENDS_DISCOVERY_SOURCE, createdBy: "system:rotrends-defaults" })),
     skipDuplicates: true
   });
   await queue.upsertJobScheduler("discovery-every-six-hours", { every: 6 * 60 * 60 * 1000 }, {

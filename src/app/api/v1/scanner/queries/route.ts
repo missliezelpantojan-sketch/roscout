@@ -1,14 +1,14 @@
 import { z } from "zod";
 import { getPrisma } from "@/lib/prisma";
 import { accessErrorResponse, requirePrivilegedIdentity } from "@/lib/request-auth";
-import { WEB_DISCOVERY_SOURCE } from "@/lib/discovery-config";
+import { ROTRENDS_DISCOVERY_SOURCE, WEB_DISCOVERY_SOURCE } from "@/lib/discovery-config";
 
 export const runtime = "nodejs";
 
 export async function GET(request: Request) {
   try {
     await requirePrivilegedIdentity(request.headers, ["OWNER", "ADMIN"]);
-    const queries = await getPrisma().discoveryQuery.findMany({ where: { source: WEB_DISCOVERY_SOURCE }, orderBy: [{ active: "desc" }, { category: "asc" }, { phrase: "asc" }] });
+    const queries = await getPrisma().discoveryQuery.findMany({ where: { source: { in: [WEB_DISCOVERY_SOURCE, ROTRENDS_DISCOVERY_SOURCE] } }, orderBy: [{ active: "desc" }, { source: "asc" }, { category: "asc" }, { phrase: "asc" }] });
     return Response.json({ data: queries });
   } catch (error) { return accessErrorResponse(error); }
 }

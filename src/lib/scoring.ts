@@ -1,7 +1,7 @@
 export const SCORING_VERSION = "potential-confidence-v1";
 
 export type MetricObservation = {
-  metric: "CCU" | "VISITS" | "FAVORITES";
+  metric: "CCU" | "VISITS" | "FAVORITES" | "RANK" | "RANK_CHANGE_DAY" | "RANK_CHANGE_WEEK" | "RANK_CHANGE_MONTH" | "AVG_SESSION_DURATION_ESTIMATE" | "EARNING_RANK" | "LIKE_RATIO" | "UP_VOTES" | "DOWN_VOTES";
   value: number;
   source: string;
   observedAt: Date;

@@ -17,6 +17,10 @@ const serverEnvSchema = z.object({
   ROBLOX_DISCOVERY_POLICY_VERSION: z.string().optional(),
   ROBLOX_REQUESTS_PER_MINUTE: z.coerce.number().int().min(1).max(120).default(30),
   ROBLOX_MAX_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(2),
+  ROTRENDS_DISCOVERY_ENABLED: z.enum(["true", "false"]).default("false"),
+  ROTRENDS_DISCOVERY_REVIEWED_AT: z.string().optional(),
+  ROTRENDS_DISCOVERY_POLICY_VERSION: z.string().optional(),
+  ROTRENDS_REQUESTS_PER_MINUTE: z.coerce.number().int().min(1).max(30).default(6),
   AI_PROVIDER: z.enum(["disabled", "openai"]).default("disabled"),
   OPENAI_API_KEY: z.string().optional(),
   OPENAI_MODEL: z.string().min(3).max(100).optional(),
@@ -35,7 +39,7 @@ let cachedEnv: ServerEnv | undefined;
 export function getServerEnv(): ServerEnv {
   if (!cachedEnv) {
     const input = { ...process.env };
-    for (const key of ["RESEND_API_KEY", "EMAIL_FROM", "INTEGRATION_ENCRYPTION_KEY", "ROBLOX_DISCOVERY_REVIEWED_AT", "ROBLOX_DISCOVERY_POLICY_VERSION", "OPENAI_API_KEY", "OPENAI_MODEL", "S3_ENDPOINT", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"] as const) {
+    for (const key of ["RESEND_API_KEY", "EMAIL_FROM", "INTEGRATION_ENCRYPTION_KEY", "ROBLOX_DISCOVERY_REVIEWED_AT", "ROBLOX_DISCOVERY_POLICY_VERSION", "ROTRENDS_DISCOVERY_REVIEWED_AT", "ROTRENDS_DISCOVERY_POLICY_VERSION", "OPENAI_API_KEY", "OPENAI_MODEL", "S3_ENDPOINT", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"] as const) {
       if (input[key] === "") input[key] = undefined;
     }
     cachedEnv = serverEnvSchema.parse(input);

@@ -31,6 +31,7 @@ This checklist follows the dependency order in Master Production Blueprint v5.0.
 - [ ] Verify every Roblox route against current official documentation and record stable/experimental/undocumented status.
 - [x] Keep public discovery usable without user Roblox credentials where a route permits it.
 - [x] Add isolated adapters, category/query packs, canonical universe/place deduplication, and bounded response validation.
+- [x] Add the separately permission-gated RoTrends feed, metric provenance, rate limits, caching, and source attribution.
 - [x] Persist original title, creator, real thumbnail URL, source, per-field observation time, data freshness, CCU/visits/favorites only when returned.
 - [x] Apply configurable deterministic exclusions before the qualified feed; uncertain classification stays hidden for human review.
 - [x] Calculate separate potential and confidence scores from persisted evidence and versioned weights; explain each factor.
