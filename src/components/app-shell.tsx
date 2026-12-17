@@ -9,6 +9,7 @@ import { authClient } from "@/lib/auth-client";
 const links = [
   { label: "Overview", href: "/dashboard", icon: "▦" },
   { label: "Discover games", href: "/discover", icon: "⌕" },
+  { label: "Developer rankings", href: "/developers", icon: "↗" },
   { label: "Watchlist", href: "/watchlist", icon: "☆" },
   { label: "Seller marketplace", href: "/marketplace", icon: "◇" },
   { label: "Seller verification", href: "/seller", icon: "✓" },

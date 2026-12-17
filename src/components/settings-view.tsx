@@ -27,6 +27,9 @@ export function SettingsView() {
   const [backupCodes, setBackupCodes] = useState<string[]>([]);
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(true);
+  const [onlyWithDiscord, setOnlyWithDiscord] = useState(false);
+  const [minCcu, setMinCcu] = useState("100");
+  const [maxCcu, setMaxCcu] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -41,6 +44,14 @@ export function SettingsView() {
     finally { setLoading(false); }
   }, []);
   useEffect(() => { const timer = window.setTimeout(() => void load(), 0); return () => window.clearTimeout(timer); }, [load]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setOnlyWithDiscord(localStorage.getItem("roscout.onlyWithDiscord") === "true");
+      setMinCcu(localStorage.getItem("roscout.minCcu") ?? "100");
+      setMaxCcu(localStorage.getItem("roscout.maxCcu") ?? "");
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
   async function saveProfile(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const response = await fetch("/api/v1/me", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ name }) });
@@ -133,5 +144,6 @@ export function SettingsView() {
     </section>
     <section className="panel panel-pad"><div className="eyebrow">DELETE ACCOUNT</div><p className="muted" style={{ lineHeight: 1.6 }}>This soft-deletes the account, revokes sessions, removes account-scoped saved data, and anonymizes the login identity. Audit records remain for security history.</p><form className="grid-2" onSubmit={deleteAccount}><label className="field">Enter account email<input className="control" type="email" required value={deleteEmail} onChange={(event) => setDeleteEmail(event.target.value)} /></label><label className="field">Current password<input className="control" type="password" required value={deletePassword} onChange={(event) => setDeletePassword(event.target.value)} /></label><button className="button button-danger" style={{ width: "fit-content" }}>Delete account</button></form></section>
     <section className="panel panel-pad"><div className="eyebrow">SERVICE SETTINGS</div><p className="muted">Provider configuration and connection status are owner-only.</p><Link className="button" href="/integrations">Open Integration Center</Link></section>
+    <section className="panel panel-pad"><div className="eyebrow">DISCOVERY PREFERENCES</div><h2 style={{ margin: "9px 0", fontSize: 18 }}>Game feed filters</h2><p className="muted">These preferences apply to Discover on this browser. Turning off the Discord filter restores matching games without a known creator Discord.</p><div className="stack" style={{ maxWidth: 420 }}><label className="field" style={{ display: "flex", alignItems: "center", gap: 9 }}><input type="checkbox" checked={onlyWithDiscord} onChange={(event) => { const value = event.target.checked; setOnlyWithDiscord(value); localStorage.setItem("roscout.onlyWithDiscord", String(value)); }} /> Only show games with a creator Discord link</label><label className="field">Minimum concurrent players<input className="control" type="number" min="0" step="1" value={minCcu} onChange={(event) => { setMinCcu(event.target.value); localStorage.setItem("roscout.minCcu", event.target.value); }} /></label><label className="field">Maximum concurrent players<input className="control" type="number" min="0" step="1" placeholder="No limit" value={maxCcu} onChange={(event) => { setMaxCcu(event.target.value); localStorage.setItem("roscout.maxCcu", event.target.value); }} /></label></div></section>
   </div>;
 }

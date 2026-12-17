@@ -1,5 +1,5 @@
 export const CURRENT_POLICY_VERSIONS = {
-  TERMS: "draft-0.1",
+  TERMS: "draft-0.2",
   PRIVACY: "draft-0.1",
   COOKIE: "draft-0.1",
   SELLER_TERMS: "draft-0.1",

@@ -37,7 +37,9 @@ export function ScannerView() {
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Scanner status unavailable."); }
     finally { setLoading(false); }
   }, []);
-  useEffect(() => { const initial = window.setTimeout(() => void load(), 0); const timer = window.setInterval(() => void load(), 15000); return () => { window.clearTimeout(initial); window.clearInterval(timer); }; }, [load]);
+  // Refreshes displayed status only. Provider scan frequency is controlled by
+  // the worker schedule and provider rate limits.
+  useEffect(() => { const initial = window.setTimeout(() => void load(), 0); const timer = window.setInterval(() => void load(), 30000); return () => { window.clearTimeout(initial); window.clearInterval(timer); }; }, [load]);
 
   async function send(path: string, method: string, body: unknown) {
     const response = await fetch(path, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });

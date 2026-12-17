@@ -22,6 +22,8 @@ export function AuthForm({ mode, twoFactor = false }: { mode: "sign-in" | "sign-
   const [confirmPassword, setConfirmPassword] = useState("");
   const [otp, setOtp] = useState("");
   const [accepted, setAccepted] = useState(false);
+  const [termsContent, setTermsContent] = useState("");
+  const [termsRead, setTermsRead] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [readiness, setReadiness] = useState<RegistrationReadiness | null>(null);
@@ -40,11 +42,21 @@ export function AuthForm({ mode, twoFactor = false }: { mode: "sign-in" | "sign-
     return () => { active = false; };
   }, [isSignUp]);
 
+  useEffect(() => {
+    if (!isSignUp) return;
+    let active = true;
+    void fetch("/api/v1/policies", { cache: "no-store" }).then((response) => response.json()).then((body) => {
+      const current = (body.data as Array<{ type: string; version: string; content: string }>).find((item) => item.type === "TERMS" && item.version === CURRENT_POLICY_VERSIONS.TERMS);
+      if (active && current) setTermsContent(current.content);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [isSignUp]);
+
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setMessage("");
     if (isSignUp && password !== confirmPassword) { setMessage("Passwords do not match."); return; }
-    if (isSignUp && !accepted) { setMessage("Accept the current Terms, Privacy Notice, and Cookie Notice to register."); return; }
+    if (isSignUp && (!termsRead || !accepted)) { setMessage("Read the Terms to the end and accept the current Terms, Privacy Notice, and Cookie Notice to register."); return; }
     setBusy(true);
     try {
       if (isSignUp) {
@@ -146,7 +158,7 @@ export function AuthForm({ mode, twoFactor = false }: { mode: "sign-in" | "sign-
       <label className="field">Email<input className="control" type="email" autoComplete="email" required maxLength={320} value={email} onChange={(event) => setEmail(event.target.value)} /></label>
       <label className="field">Password<input className="control" type="password" autoComplete={isSignUp ? "new-password" : "current-password"} required minLength={12} maxLength={128} value={password} onChange={(event) => setPassword(event.target.value)} /></label>
       {isSignUp && <label className="field">Confirm password<input className="control" type="password" autoComplete="new-password" required minLength={12} maxLength={128} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} /></label>}
-      {isSignUp && <label className="checkbox-row"><input type="checkbox" checked={accepted} onChange={(event) => setAccepted(event.target.checked)} /><span>I accept the current <Link href="/policies/terms" target="_blank">Terms</Link>, <Link href="/policies/privacy" target="_blank">Privacy Notice</Link>, and <Link href="/policies/cookies" target="_blank">Cookie Notice</Link>. These documents are drafts pending operator/legal review.</span></label>}
+      {isSignUp && <><div className="panel panel-pad"><strong>Terms of Service · {CURRENT_POLICY_VERSIONS.TERMS}</strong><div className="policy-content" onScroll={(event) => { const element = event.currentTarget; if (element.scrollTop + element.clientHeight >= element.scrollHeight - 4) setTermsRead(true); }} style={{ maxHeight: 190, overflowY: "auto", whiteSpace: "pre-wrap", marginTop: 10 }}>{termsContent || "Loading the current Terms…"}</div><small className="muted">{termsRead ? "Terms read to the end." : "Scroll through the Terms to the end before you accept."}</small></div><label className="checkbox-row"><input type="checkbox" checked={accepted} disabled={!termsRead} onChange={(event) => setAccepted(event.target.checked)} /><span>I have read and accept the <Link href="/policies/terms" target="_blank">Terms</Link>, <Link href="/policies/privacy" target="_blank">Privacy Notice</Link>, and <Link href="/policies/cookies" target="_blank">Cookie Notice</Link>. These documents are drafts pending operator/legal review.</span></label></>}
       <button className="button button-primary" disabled={busy}>{busy ? "Working…" : isSignUp ? "Create account" : "Sign in"}</button>
       {!isSignUp && <Link href="/forgot-password" style={{ color: "#a9b8ff", fontSize: 12 }}>Forgot your password?</Link>}
       {!isSignUp && <button type="button" className="button" disabled={busy || !email} onClick={() => void requestSignInCode()}>Use a six-digit email code</button>}
